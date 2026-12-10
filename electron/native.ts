@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog } from 'electron';
 import ExcelJS from 'exceljs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { openDb, type DB } from './db/connection';
+import { all, openDb, type DB } from './db/connection';
 import { migrate } from './db/schema';
 import { AppError, localDateStr } from './util';
 import { audit } from './services/audit';
@@ -10,7 +10,8 @@ import { backupWithAudit, validateBackupFile } from './services/backup';
 import { buildCsv, reportData } from './services/reports';
 import { buildReceiptHtml } from './printing/receiptHtml';
 import { getSettings } from './services/settings';
-import { buildReportHtml } from './printing/reportHtml';
+import { buildReportHtml, buildShiftSummaryHtml } from './printing/reportHtml';
+import { shiftSummary } from './services/shifts';
 import type { Native } from './ipc';
 import type { Ctx, Session } from './services/ctx';
 import type { ReportData, ReportKind, ServiceFilter } from '../shared/types';
@@ -88,6 +89,47 @@ export function createNative(holder: DbHolder, session: Session, getWin: () => B
   return {
     async printReceiptData(_ctx, receipt) {
       return await printReceiptData(_ctx, receipt);
+    },
+
+    async printShiftSummary(_ctx, shiftId) {
+      const settings = getSettings(holder.db);
+      const summary = shiftSummary(holder.db, shiftId);
+      const expenses = all<{ category_name: string; amount_minor: number; count: number }>(holder.db,
+        `SELECT c.name AS category_name, SUM(e.amount_minor) AS amount_minor, COUNT(*) AS count
+         FROM expenses e JOIN expense_categories c ON c.id=e.category_id
+         WHERE e.shift_id=? AND e.status='ACTIVE' GROUP BY c.id ORDER BY amount_minor DESC`, shiftId);
+      const movements = all<{ type: 'CASH_IN' | 'CASH_OUT'; amount_minor: number; reason: string; created_at: string }>(holder.db,
+        `SELECT type, amount_minor, reason, created_at FROM cash_transactions WHERE shift_id=? ORDER BY id`, shiftId);
+      const paperWidthMm = Number.isFinite(Number(settings.paper_width_mm)) ? Number(settings.paper_width_mm) : 70;
+      const html = buildShiftSummaryHtml(summary, expenses, movements, settings.currency, settings.cafe_name, paperWidthMm);
+      const configuredPrinter = settings.printer_name?.trim();
+      const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, javascript: false } });
+      try {
+        await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+        let printerName: string | undefined;
+        if (configuredPrinter) {
+          try {
+            const printers = await win.webContents.getPrintersAsync();
+            printerName = printers.find((printer) => printer.name === configuredPrinter)?.name;
+          } catch (error) {
+            console.error('printer lookup failed', error);
+          }
+        }
+        return await new Promise<{ ok: boolean; reason?: string }>((resolve) => {
+          win.webContents.print({
+            silent: !!printerName,
+            deviceName: printerName,
+            usePrinterDefaultPageSize: !!printerName,
+            printBackground: false,
+            margins: { marginType: 'none' },
+            copies: 1,
+          }, (ok, reason) => resolve(ok ? { ok: true } : { ok: false, reason }));
+        });
+      } catch (error) {
+        return { ok: false, reason: String((error as Error).message) };
+      } finally {
+        win.destroy();
+      }
     },
 
     async exportCsv(ctx, i) {

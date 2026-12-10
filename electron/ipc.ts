@@ -23,6 +23,7 @@ import { recordPrintEvent } from './services/printEvents';
 /** الدوال التي تحتاج واجهات Electron (نوافذ حوار، طباعة، استبدال قاعدة البيانات) — تُحقن من main.ts */
 export interface Native {
   printReceiptData(ctx: Ctx, receipt: import('../shared/types').ReceiptData): Promise<{ ok: boolean; reason?: string }>;
+  printShiftSummary(ctx: Ctx, shiftId: number): Promise<{ ok: boolean; reason?: string }>;
   exportCsv(ctx: Ctx, i: { kind: 'orders' | 'products' | 'expenses' | 'shifts'; from: string; to: string; serviceFilter?: ServiceFilter }): Promise<{ saved: boolean; path?: string }>;
   exportReport(ctx: Ctx, i: { kind: ReportKind; format: 'xlsx' | 'pdf'; from: string; to: string; serviceFilter?: ServiceFilter }): Promise<{ saved: boolean; path?: string }>;
   printReport(ctx: Ctx, i: { kind: ReportKind; from: string; to: string; serviceFilter?: ServiceFilter }): Promise<{ ok: boolean; reason?: string }>;
@@ -266,7 +267,11 @@ export function createDispatcher(getDb: () => DB, session: Session, native: Nati
     'shifts.cashMove': { perm: 'shift.use', schema: z.object({ type: z.enum(['CASH_IN', 'CASH_OUT']), amountMinor: zMinor.refine((n) => n > 0), reason: zReason }),
       run: (c, i) => shifts.cashMove(c, i) },
     'shifts.close': { perm: 'shift.use', schema: z.object({ shiftId: zId.optional(), countedCashMinor: zMinor, note: zText(300).nullable().optional() }),
-      run: (c, i) => shifts.closeShift(c, i) },
+      run: async (c, i) => {
+        const summary = shifts.closeShift(c, i);
+        const printResult = await native.printShiftSummary(c, summary.id);
+        return { ...summary, printResult };
+      } },
     'shifts.list': { perm: 'shift.use', schema: range, run: (c, i) => shifts.listShifts(c, i) },
     // ---- expenses ----
     'expenseCategories.list': { perm: 'products.read', schema: z.object({ includeInactive: z.boolean().optional() }), run: (c, i) => expenses.listExpenseCategories(c, i) },

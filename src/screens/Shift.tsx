@@ -50,7 +50,13 @@ export default function Shift() {
     {(modal === 'in' || modal === 'out') && <MoneyModal title={modal === 'in' ? 'إيداع نقدي في الدرج' : 'سحب نقدي من الدرج'} label="المبلغ" reason onClose={() => setModal(null)}
       onSave={async (m, reason) => { await call('shifts.cashMove', { type: modal === 'in' ? 'CASH_IN' : 'CASH_OUT', amountMinor: m, reason }); toast('تم التسجيل', 'ok'); refreshShift(); }} />}
     {modal === 'close' && shift && <CloseModal expected={shift.expected_cash_minor} onClose={() => setModal(null)}
-      onSave={async (m, note) => { const r = await call<ShiftSummary>('shifts.close', { countedCashMinor: m, note: note || null }); refreshShift(); return r; }} />}
+      onSave={async (m, note) => {
+        const r = await call<ShiftSummary & { printResult?: { ok: boolean; reason?: string } }>('shifts.close', { countedCashMinor: m, note: note || null });
+        refreshShift();
+        if (r.printResult?.ok) toast('تم إغلاق الوردية وطباعة الملخص', 'ok');
+        else toast(r.printResult?.reason || 'تم إغلاق الوردية لكن تعذرت طباعة الملخص', 'bad');
+        return r;
+      }} />}
     {modal === 'exp' && <ExpenseModal drawerOnly onClose={() => setModal(null)} onSaved={() => { toast('تم تسجيل المصروف', 'ok'); refreshShift(); setModal(null); }} />}
   </>);
 }

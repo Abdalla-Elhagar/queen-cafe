@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildReceiptHtml } from '../electron/printing/receiptHtml';
-import { buildReportHtml } from '../electron/printing/reportHtml';
-import type { ReceiptData, ReportData } from '../shared/types';
+import { buildReportHtml, buildShiftSummaryHtml } from '../electron/printing/reportHtml';
+import type { ReceiptData, ReportData, ShiftSummary } from '../shared/types';
 
 const receipt: ReceiptData = {
   order: {
@@ -96,5 +96,30 @@ describe('print document titles', () => {
     expect(html).toContain('width: 58mm');
     expect(html).toContain('إجمالي المبيعات (بدون التوصيل)');
     expect(html).toContain('125.50');
+  });
+
+  it('prints a detailed shift summary on the configured receipt paper width', () => {
+    const summary: ShiftSummary = {
+      id: 7, user_id: 2, cashier: 'Cashier', status: 'CLOSED',
+      opened_at: '2026-01-01T10:00:00Z', closed_at: '2026-01-01T18:00:00Z',
+      opening_cash_minor: 10000, cash_sales_minor: 25000, non_cash_sales_minor: 5000,
+      cash_in_minor: 3000, cash_out_minor: 2000, cash_expenses_minor: 4000,
+      orders_count: 12, expected_cash_minor: 32000, counted_cash_minor: 31500,
+      variance_minor: -500, opening_note: null, closing_note: 'مراجعة الفرق',
+    };
+    const html = buildShiftSummaryHtml(
+      summary,
+      [{ category_name: 'مشتريات', amount_minor: 2500, count: 2 }, { category_name: 'نظافة', amount_minor: 1500, count: 1 }],
+      [{ type: 'CASH_IN', amount_minor: 3000, reason: 'إيداع أول اليوم', created_at: summary.opened_at }, { type: 'CASH_OUT', amount_minor: 2000, reason: 'صرافة', created_at: summary.closed_at! }],
+      'EGP',
+      'Queen Cafe',
+      58,
+    );
+    expect(html).toContain('@page { size: 58mm auto; margin: 0 }');
+    expect(html).toContain('ملخص الوردية');
+    expect(html).toContain('المصروفات بأنواعها');
+    expect(html).toContain('مشتريات');
+    expect(html).toContain('الإيداع والسحب');
+    expect(html).toContain('النقدية الموجودة فعليًا');
   });
 });
