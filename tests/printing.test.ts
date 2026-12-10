@@ -81,4 +81,20 @@ describe('print document titles', () => {
     expect(buildReportHtml(report, '2026-01-01', '2026-01-01', 'EGP', 'Queen Cafe'))
       .toContain('<title>Queen Cafe - Daily Sales</title>');
   });
+
+  it('prints sales summaries on the configured receipt paper width', () => {
+    const report: ReportData = {
+      title: 'ملخص المبيعات والتوصيل',
+      columns: [
+        { key: 'sales_minor', label: 'إجمالي المبيعات (بدون التوصيل)', format: 'money' },
+        { key: 'delivery_minor', label: 'إجمالي التوصيل (للسائق)', format: 'money' },
+      ],
+      rows: [{ sales_minor: 12550, delivery_minor: 2000 }],
+    };
+    const html = buildReportHtml(report, '2026-01-01', '2026-01-31', 'EGP', 'Queen Cafe', 58, true);
+    expect(html).toContain('@page { size: 58mm auto; margin: 0 }');
+    expect(html).toContain('width: 58mm');
+    expect(html).toContain('إجمالي المبيعات (بدون التوصيل)');
+    expect(html).toContain('125.50');
+  });
 });

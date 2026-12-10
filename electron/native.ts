@@ -111,7 +111,8 @@ export function createNative(holder: DbHolder, session: Session, getWin: () => B
       if (i.format === 'xlsx') {
         await writeReportWorkbook(report, r.filePath);
       } else {
-        const pdf = await reportPdf(report, i.from, i.to, settings.currency, settings.cafe_name);
+        const paperWidthMm = Number.isFinite(Number(settings.paper_width_mm)) ? Number(settings.paper_width_mm) : 70;
+        const pdf = await reportPdf(report, i.from, i.to, settings.currency, settings.cafe_name, paperWidthMm, i.kind === 'sales_summary');
         fs.writeFileSync(r.filePath, pdf);
       }
       return { saved: true, path: r.filePath };
@@ -120,7 +121,9 @@ export function createNative(holder: DbHolder, session: Session, getWin: () => B
     async printReport(ctx, i) {
       const report = reportData(holder.db, i.kind, i.from, i.to, ctx.user.isTakeawayOnly, i.serviceFilter);
       const settings = getSettings(holder.db);
-      const win = await reportWindow(report, i.from, i.to, settings.currency, settings.cafe_name);
+      const paperWidthMm = Number.isFinite(Number(settings.paper_width_mm)) ? Number(settings.paper_width_mm) : 70;
+      const thermal = i.kind === 'sales_summary';
+      const win = await reportWindow(report, i.from, i.to, settings.currency, settings.cafe_name, paperWidthMm, thermal);
       try {
         return await new Promise((resolve) => {
           win.webContents.print({ silent: false, printBackground: true }, (ok, reason) =>
@@ -211,10 +214,10 @@ async function writeReportWorkbook(report: ReportData, filePath: string) {
   await workbook.xlsx.writeFile(filePath);
 }
 
-async function reportWindow(report: ReportData, from: string, to: string, currency: string, cafeName: string) {
+async function reportWindow(report: ReportData, from: string, to: string, currency: string, cafeName: string, paperWidthMm = 70, thermal = false) {
   const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, javascript: false } });
   try {
-    const html = buildReportHtml(report, from, to, currency, cafeName);
+    const html = buildReportHtml(report, from, to, currency, cafeName, paperWidthMm, thermal);
     await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
     return win;
   } catch (error) {
@@ -223,9 +226,13 @@ async function reportWindow(report: ReportData, from: string, to: string, curren
   }
 }
 
-async function reportPdf(report: ReportData, from: string, to: string, currency: string, cafeName: string) {
-  const win = await reportWindow(report, from, to, currency, cafeName);
+async function reportPdf(report: ReportData, from: string, to: string, currency: string, cafeName: string, paperWidthMm = 70, thermal = false) {
+  const win = await reportWindow(report, from, to, currency, cafeName, paperWidthMm, thermal);
   try {
-    return await win.webContents.printToPDF({ pageSize: 'A4', printBackground: true, landscape: report.columns.length > 5 });
+    return await win.webContents.printToPDF({
+      pageSize: thermal ? { width: paperWidthMm * 1000, height: 200000 } : 'A4',
+      printBackground: true,
+      landscape: !thermal && report.columns.length > 5,
+    });
   } finally { win.destroy(); }
 }

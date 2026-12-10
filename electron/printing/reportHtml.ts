@@ -18,10 +18,31 @@ function formatCell(report: ReportData, key: string, value: string | number | nu
   return String(value);
 }
 
-export function buildReportHtml(report: ReportData, from: string, to: string, currency: string, cafeName: string) {
+export function buildReportHtml(report: ReportData, from: string, to: string, currency: string, cafeName: string, paperWidthMm = 70, thermal = false) {
   const headers = report.columns.map((column) => `<th>${esc(column.label)}</th>`).join('');
   const rows = report.rows.map((row) => `<tr>${report.columns.map((column) =>
     `<td>${esc(formatCell(report, column.key, row[column.key] ?? null, currency))}</td>`).join('')}</tr>`).join('');
+  if (thermal) {
+    const summary = report.rows[0] ?? {};
+    const summaryRows = report.columns.map((column) =>
+      `<tr><td>${esc(column.label)}</td><td class="n">${esc(formatCell(report, column.key, summary[column.key] ?? null, currency))}</td></tr>`
+    ).join('');
+    return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(cafeName)} - ${esc(report.title)}</title><style>
+      @page { size: ${paperWidthMm}mm auto; margin: 0 }
+      body { box-sizing: border-box; margin: 0; width: ${paperWidthMm}mm; padding: 2mm; overflow-wrap: anywhere; font: 11px/1.45 Tahoma, "Segoe UI", sans-serif; color: #000 }
+      h1 { margin: 0 0 3px; font-size: ${paperWidthMm >= 80 ? 16 : 15}px; text-align: center }
+      .meta { text-align: center; font-size: 10px; margin-bottom: 5px }
+      hr { border: 0; border-top: 1px dashed #000; margin: 5px 0 }
+      table { width: 100%; border-collapse: collapse }
+      td { padding: 3px 1px; vertical-align: top }
+      .n { text-align: left; white-space: nowrap; direction: ltr; font-weight: bold }
+    </style></head><body>
+      <h1>${esc(cafeName)}</h1><div class="meta">${esc(report.title)}</div><hr>
+      <div class="meta">من ${esc(from)} إلى ${esc(to)}</div><hr>
+      <table>${summaryRows}</table><hr>
+      <div class="meta">عدد السجلات: ${report.rows.length}</div>
+    </body></html>`;
+  }
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(cafeName)} - ${esc(report.title)}</title><style>
     @page { size: A4 ${report.columns.length > 5 ? 'landscape' : 'portrait'}; margin: 12mm }
     body { font: 12px/1.5 Tahoma, "Segoe UI", sans-serif; color: #22100a }
