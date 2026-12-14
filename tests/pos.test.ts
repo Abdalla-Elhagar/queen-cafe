@@ -388,7 +388,8 @@ describe('البيع (T-POS / T-STK)', () => {
       customerPhone: '  01012345678  ',
       deliveryFeeMinor: 250,
     };
-    expect(await err('orders.complete', sale(delivery))).toBe('DELIVERY_NOT_ALLOWED');
+    const hallDelivery = await ok('orders.complete', sale(delivery));
+    expect(hallDelivery.order.takeaway_type).toBe('DELIVERY');
 
     await call('auth.logout'); await login('admin');
     const roleName = 'مبيعات توصيل';
@@ -411,7 +412,7 @@ describe('البيع (T-POS / T-STK)', () => {
     });
     expect((await ok('orders.takeawayDrafts')).map((draft: any) => draft.status).sort())
       .toEqual(['HELD', 'OUT_FOR_DELIVERY']);
-    expect(stock(coffee)).toBe(10);
+    expect(stock(coffee)).toBe(8);
     const paidDelivery = await ok('orders.completeTakeawayDraft', {
       id: dispatched.id, payment: [{ method: 'CASH', amountMinor: 10000 }],
     });

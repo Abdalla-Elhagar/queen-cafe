@@ -45,8 +45,6 @@ function getTakeawayDetails(user: Ctx['user'], input: Pick<CompleteInput,
     deliveryFeeMinor: 0,
   };
   const takeawayType = input.takeawayType ?? 'PICKUP';
-  if (takeawayType === 'DELIVERY' && !user.isTakeawayOnly)
-    throw new AppError('DELIVERY_NOT_ALLOWED', 'اختيار الديليفاري متاح لحسابات التيك أواي فقط');
   if (takeawayType === 'PICKUP') return {
     takeawayType,
     deliveryDriverName: null,
@@ -254,8 +252,6 @@ export function deleteTakeawayDraft({ db, user }: Ctx, input: { id: number }) {
 
 export function saveTakeawayDraft(ctx: Ctx, input: TakeawayDraftInput) {
   const { db, user } = ctx;
-  if (input.takeawayType === 'DELIVERY' && !user.isTakeawayOnly)
-    throw new AppError('DELIVERY_NOT_ALLOWED', 'اختيار الديليفاري متاح لحسابات التيك أواي فقط');
   if (input.status === 'OUT_FOR_DELIVERY') {
     if (input.takeawayType !== 'DELIVERY')
       throw new AppError('DRAFT_STATUS_INVALID', 'حالة خرج للتوصيل متاحة لطلبات الديليفاري فقط');

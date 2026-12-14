@@ -370,7 +370,7 @@ export default function POS() {
     : null;
   const totals = calcTotals(totalLines, activeDiscount, currentServiceRate);
   const enteredDeliveryFeeMinor = toMinor(deliveryFeeText);
-  const deliveryFeeMinor = user.isTakeawayOnly && takeawayType === 'DELIVERY' && enteredDeliveryFeeMinor != null
+  const deliveryFeeMinor = isTakeaway && takeawayType === 'DELIVERY' && enteredDeliveryFeeMinor != null
     ? enteredDeliveryFeeMinor : 0;
   const orderTotalMinor = totals.totalMinor + deliveryFeeMinor;
   const inCart = (id: number) => cart.find((l) => l.p.id === id)?.qty ?? 0;
@@ -411,7 +411,7 @@ export default function POS() {
   };
 
   const canPay = cart.length > 0;
-  const deliveryDetailsValid = !user.isTakeawayOnly || takeawayType === 'PICKUP' ||
+  const deliveryDetailsValid = !isTakeaway || takeawayType === 'PICKUP' ||
     !!(deliveryDriverName.trim() && deliveryAddress.trim() && customerName.trim() && customerPhone.trim() &&
       enteredDeliveryFeeMinor != null);
   const canSubmitOrder = canPay && deliveryDetailsValid;
@@ -735,7 +735,7 @@ export default function POS() {
                     }}
                   />
                 )}
-                {user.isTakeawayOnly && (
+                {isTakeaway && (
                   <div style={{ marginTop: 10 }}>
                     <Field label="طريقة استلام الطلب">
                       <select className="input" value={takeawayType}
@@ -831,7 +831,7 @@ export default function POS() {
                   <span>معفي من الخدمة (0%)</span>
                 </div>
               )}
-              {user.isTakeawayOnly && takeawayType === 'DELIVERY' && (
+              {isTakeaway && takeawayType === 'DELIVERY' && (
                 <div className="r"><span>سعر التوصيل (للسائق منفصلًا)</span><span>{enteredDeliveryFeeMinor == null ? '—' : money(deliveryFeeMinor)}</span></div>
               )}
               <div className="r grand"><span>إجمالي الفاتورة</span><span>{money(orderTotalMinor)}</span></div>
@@ -851,7 +851,7 @@ export default function POS() {
                     toast(errMsg(e), 'bad');
                   }
                 }}>تعليق الطلب</button>}
-                {user.isTakeawayOnly && takeawayType === 'DELIVERY' && <button className="btn teal" disabled={!cart.length} onClick={async () => {
+                {isTakeaway && takeawayType === 'DELIVERY' && <button className="btn teal" disabled={!cart.length} onClick={async () => {
                   try {
                     await saveTakeawayDraft('OUT_FOR_DELIVERY');
                     toast('تم تحديث الحالة إلى خرج للتوصيل', 'ok');
@@ -932,12 +932,12 @@ export default function POS() {
                 tableId,
                 printSessionId,
                 items: cart.map((l) => ({ productId: l.p.id, quantity: l.qty })),
-                takeawayType: user.isTakeawayOnly ? takeawayType : undefined,
-                deliveryDriverName: user.isTakeawayOnly ? deliveryDriverName : undefined,
-                deliveryAddress: user.isTakeawayOnly ? deliveryAddress : undefined,
-                customerName: user.isTakeawayOnly ? customerName : undefined,
-                customerPhone: user.isTakeawayOnly ? customerPhone : undefined,
-                deliveryFeeMinor: user.isTakeawayOnly && takeawayType === 'DELIVERY' ? enteredDeliveryFeeMinor ?? 0 : undefined,
+                takeawayType: isTakeaway ? takeawayType : undefined,
+                deliveryDriverName: isTakeaway ? deliveryDriverName : undefined,
+                deliveryAddress: isTakeaway ? deliveryAddress : undefined,
+                customerName: isTakeaway ? customerName : undefined,
+                customerPhone: isTakeaway ? customerPhone : undefined,
+                deliveryFeeMinor: isTakeaway && takeawayType === 'DELIVERY' ? enteredDeliveryFeeMinor ?? 0 : undefined,
                 promoCode: appliedPromoCode,
                 note: orderNote || null,
                 isKitchen,
@@ -966,12 +966,12 @@ export default function POS() {
                 tableId: !user.isTakeawayOnly && activeTable ? activeTable.id : null,
                 printSessionId,
                 note: orderNote || null,
-                takeawayType: user.isTakeawayOnly ? takeawayType : undefined,
-                deliveryDriverName: user.isTakeawayOnly ? deliveryDriverName : undefined,
-                deliveryAddress: user.isTakeawayOnly ? deliveryAddress : undefined,
-                customerName: user.isTakeawayOnly ? customerName : undefined,
-                customerPhone: user.isTakeawayOnly ? customerPhone : undefined,
-                deliveryFeeMinor: user.isTakeawayOnly && takeawayType === 'DELIVERY' ? enteredDeliveryFeeMinor ?? 0 : undefined,
+                takeawayType: isTakeaway ? takeawayType : undefined,
+                deliveryDriverName: isTakeaway ? deliveryDriverName : undefined,
+                deliveryAddress: isTakeaway ? deliveryAddress : undefined,
+                customerName: isTakeaway ? customerName : undefined,
+                customerPhone: isTakeaway ? customerPhone : undefined,
+                deliveryFeeMinor: isTakeaway && takeawayType === 'DELIVERY' ? enteredDeliveryFeeMinor ?? 0 : undefined,
                 promoCode: appliedPromoCode,
                 payment: payments,
                 items: cart.map((l) => ({ productId: l.p.id, quantity: l.qty })),
