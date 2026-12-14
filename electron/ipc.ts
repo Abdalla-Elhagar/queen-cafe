@@ -266,7 +266,7 @@ export function createDispatcher(getDb: () => DB, session: Session, native: Nati
     // ---- shifts ----
     'shifts.current': { perm: 'shift.use', run: (c) => shifts.currentShift(c) },
     'shifts.open': { perm: 'shift.use', schema: z.object({ openingCashMinor: zMinor, note: zText(200).nullable().optional() }), run: (c, i) => shifts.openShift(c, i) },
-    'shifts.cashMove': { perm: 'shift.use', schema: z.object({ type: z.enum(['CASH_IN', 'CASH_OUT']), amountMinor: zMinor.refine((n) => n > 0), reason: zReason }),
+    'shifts.cashMove': { perm: 'shift.use', schema: z.object({ type: z.literal('CASH_IN'), amountMinor: zMinor.refine((n) => n > 0), reason: zReason }),
       run: (c, i) => shifts.cashMove(c, i) },
     'shifts.close': { perm: 'shift.use', schema: z.object({ shiftId: zId.optional(), countedCashMinor: zMinor, note: zText(300).nullable().optional() }),
       run: async (c, i) => {

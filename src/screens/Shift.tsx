@@ -26,7 +26,7 @@ export function ShiftCard({ s }: { s: ShiftSummary }) {
 
 export default function Shift() {
   const { user, settings, shift, refreshShift, toast, money } = useApp();
-  const [modal, setModal] = useState<'open' | 'in' | 'out' | 'close' | 'exp' | null>(null);
+  const [modal, setModal] = useState<'open' | 'in' | 'close' | 'exp' | null>(null);
   const history = useLoad(() => call<ShiftSummary[]>('shifts.list', { from: daysAgo(30), to: today() }), [shift?.id]);
   return (<>
     <div className="page-head"><h1>الوردية والدرج</h1>
@@ -34,7 +34,7 @@ export default function Shift() {
     {shift ? <div className="split" style={{ marginBottom: 24 }}>
       <div><h2>وردية مفتوحة منذ {dt(shift.opened_at)}</h2><ShiftCard s={shift} /></div>
       <div><h2>إجراءات</h2><div className="row">
-        <button className="btn" onClick={() => setModal('in')}>إيداع نقدي</button><button className="btn" onClick={() => setModal('out')}>سحب نقدي</button>
+        <button className="btn" onClick={() => setModal('in')}>إيداع نقدي</button>
         {can(user, 'expenses.create') && (user.role !== 'Cashier' || settings.cashier_can_record_expenses === '1') &&
           <button className="btn" onClick={() => setModal('exp')}>مصروف من الدرج</button>}
         <button className="btn primary" onClick={() => setModal('close')}>إغلاق الوردية</button></div></div>
@@ -47,8 +47,8 @@ export default function Shift() {
 
     {modal === 'open' && <MoneyModal title="فتح وردية" label="نقدية بداية الوردية" min0 onClose={() => setModal(null)}
       onSave={async (m, note) => { await call('shifts.open', { openingCashMinor: m, note: note || null }); toast('تم فتح الوردية', 'ok'); refreshShift(); }} />}
-    {(modal === 'in' || modal === 'out') && <MoneyModal title={modal === 'in' ? 'إيداع نقدي في الدرج' : 'سحب نقدي من الدرج'} label="المبلغ" reason onClose={() => setModal(null)}
-      onSave={async (m, reason) => { await call('shifts.cashMove', { type: modal === 'in' ? 'CASH_IN' : 'CASH_OUT', amountMinor: m, reason }); toast('تم التسجيل', 'ok'); refreshShift(); }} />}
+    {modal === 'in' && <MoneyModal title="إيداع نقدي في الدرج" label="المبلغ" reason onClose={() => setModal(null)}
+      onSave={async (m, reason) => { await call('shifts.cashMove', { type: 'CASH_IN', amountMinor: m, reason }); toast('تم التسجيل', 'ok'); refreshShift(); }} />}
     {modal === 'close' && shift && <CloseModal expected={shift.expected_cash_minor} onClose={() => setModal(null)}
       onSave={async (m, note) => {
         const r = await call<ShiftSummary & { printResult?: { ok: boolean; reason?: string } }>('shifts.close', { countedCashMinor: m, note: note || null });

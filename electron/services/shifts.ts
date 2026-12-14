@@ -53,8 +53,8 @@ export function cashMove({ db, user }: Ctx, i: { type: 'CASH_IN' | 'CASH_OUT'; a
   return tx(db, () => {
     const s = openShiftOf(db, user.id);
     if (!s) throw new AppError('NO_OPEN_SHIFT', 'افتح وردية أولاً');
-    if (i.type === 'CASH_OUT' && i.amountMinor > shiftSummary(db, s.id).expected_cash_minor)
-      throw new AppError('INSUFFICIENT_CASH', 'المبلغ أكبر من النقدية المتوقعة في الدرج');
+    if (i.type !== 'CASH_IN')
+      throw new AppError('CASH_OUT_DISABLED', 'السحب النقدي غير متاح');
     const { id } = run(db, `INSERT INTO cash_transactions(shift_id,user_id,type,amount_minor,reason,created_at) VALUES (?,?,?,?,?,?)`,
       s.id, user.id, i.type, i.amountMinor, i.reason, nowIso());
     audit(db, user.id, i.type, 'cash_transaction', id, { amount: i.amountMinor }, i.reason);

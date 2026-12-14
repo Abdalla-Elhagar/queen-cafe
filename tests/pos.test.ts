@@ -27,6 +27,7 @@ let coffee: number, cake: number, tableId: number;
 beforeEach(async () => {
   db = openDb(':memory:'); migrate(db);
   native.printReceiptData = async () => ({ ok: true });
+  native.printShiftSummary = async () => ({ ok: true });
   session = { user: null };
   call = createDispatcher(() => db, session, native);
   await ok('auth.setup', { username: 'admin', displayName: 'المدير', password: 'secret1' });
@@ -644,7 +645,7 @@ describe('الورديات والدرج (T-SHIFT / T-EXP)', () => {
     await ok('orders.complete', sale());                                                    // +10000 نقدي
     await ok('orders.complete', sale({ payment: { method: 'CARD' }, items: [{ productId: cake, quantity: 1 }] })); // بطاقة: لا يؤثر
     await ok('shifts.cashMove', { type: 'CASH_IN', amountMinor: 2000, reason: 'فكة' });
-    await ok('shifts.cashMove', { type: 'CASH_OUT', amountMinor: 500, reason: 'بقشيش' });
+    expect(await err('shifts.cashMove', { type: 'CASH_OUT', amountMinor: 500, reason: 'بقشيش' })).toBe('VALIDATION');
     await call('auth.logout'); await login('admin'); await ok('shifts.open', { openingCashMinor: 0 });
     await call('auth.logout'); await login('cash');
     await ok('settings.get'); db.exec("UPDATE settings SET value='1' WHERE key='cashier_can_record_expenses'");
@@ -652,10 +653,10 @@ describe('الورديات والدرج (T-SHIFT / T-EXP)', () => {
     await ok('expenses.create', { categoryId: cat, description: 'ثلج', amountMinor: 1500, paymentSource: 'CASH_DRAWER' });
     await ok('expenses.create', { categoryId: cat, description: 'إيجار', amountMinor: 99900, paymentSource: 'OUTSIDE_DRAWER' }); // لا يخصم من الدرج
     const cur = await ok('shifts.current');
-    expect(cur.expected_cash_minor).toBe(10000 + 10000 + 2000 - 500 - 1500);
+    expect(cur.expected_cash_minor).toBe(10000 + 10000 + 2000 - 1500);
     expect(cur.non_cash_sales_minor).toBe(7000);
     const closed = await ok('shifts.close', { countedCashMinor: 19800 });
-    expect(closed.expected_cash_minor).toBe(20000); expect(closed.variance_minor).toBe(-200);
+    expect(closed.expected_cash_minor).toBe(20500); expect(closed.variance_minor).toBe(-700);
     expect(closed.status).toBe('CLOSED');
   });
   it('الكاشير لا يسجل مصروفًا إلا لو الإعداد مفعّل', async () => {
@@ -690,7 +691,7 @@ describe('التقارير (T-REP-01)', () => {
     const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     await ok('orders.complete', sale());
     await ok('shifts.cashMove', { type: 'CASH_IN', amountMinor: 2000, reason: 'إيداع اختبار' });
-    await ok('shifts.cashMove', { type: 'CASH_OUT', amountMinor: 500, reason: 'سحب اختبار' });
+    expect(await err('shifts.cashMove', { type: 'CASH_OUT', amountMinor: 500, reason: 'سحب اختبار' })).toBe('VALIDATION');
 
     await call('auth.logout'); await login('mgr');
     await ok('shifts.open', { openingCashMinor: 0 });
@@ -703,7 +704,7 @@ describe('التقارير (T-REP-01)', () => {
     const usersReport = await ok('reports.data', { kind: 'users', from: day, to: day });
     expect(usersReport.rows.find((row: any) => row.display_name === 'cash')).toMatchObject({ completed_orders: 1, sales_minor: 10000 });
     const cashReport = await ok('reports.data', { kind: 'cash', from: day, to: day });
-    expect(cashReport.rows.map((row: any) => row.movement_type)).toEqual(expect.arrayContaining(['إيداع', 'سحب']));
+    expect(cashReport.rows.map((row: any) => row.movement_type)).toContain('إيداع');
     const expensesReport = await ok('reports.data', { kind: 'expenses', from: day, to: day });
     expect(expensesReport.rows).toHaveLength(1);
     expect(expensesReport.rows[0]).toMatchObject({ description: 'مصروف اختبار', amount_minor: 1200 });
@@ -1010,6 +1011,8 @@ describe('المطابخ والطباعة التدريجية للشيف وفلا
     const summary = await ok('reports.data', { kind: 'sales_summary', from: day, to: day });
     expect(summary.rows[0]).toMatchObject({
       sales_minor: 22600, delivery_minor: 1000, takeaway_minor: 17000, dine_in_minor: 5600,
+      cash_sales_minor: 22600, cash_deposit_minor: 0, expenses_minor: 0,
+      drawer_expenses_minor: 0, cash_movement_net_minor: 22600,
     });
 
     expect((await ok('reports.data', { kind: 'orders', from: day, to: day, serviceFilter: 'DINE_IN' })).rows).toHaveLength(1);

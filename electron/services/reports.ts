@@ -51,6 +51,18 @@ export function reportData(db: DB, kind: ReportKind, from: string, to: string, t
       COALESCE(SUM(CASE WHEN service_type='TAKEAWAY' THEN total_minor - delivery_fee_minor ELSE 0 END), 0) AS takeaway_minor,
       COALESCE(SUM(CASE WHEN service_type='DINE_IN' THEN total_minor - delivery_fee_minor ELSE 0 END), 0) AS dine_in_minor
       FROM orders o WHERE status='COMPLETED' AND created_at>=? AND created_at<?${ordCond}`, a, b)!;
+    const cashDeposits = get(db, `SELECT COALESCE(SUM(amount_minor), 0) AS total
+                                  FROM cash_transactions
+                                  WHERE type='CASH_IN' AND created_at>=? AND created_at<?`, a, b)!.total;
+    const expenseTotals = get(db, `SELECT
+      COALESCE(SUM(amount_minor), 0) AS total,
+      COALESCE(SUM(CASE WHEN payment_source='CASH_DRAWER' THEN amount_minor ELSE 0 END), 0) AS drawer_total
+      FROM expenses
+      WHERE status='ACTIVE' AND expense_date>=? AND expense_date<=?`, from, to)!;
+    const cashSales = get(db, `SELECT COALESCE(SUM(p.amount_minor), 0) AS total
+                               FROM payments p JOIN orders o ON o.id=p.order_id
+                               WHERE p.method='CASH' AND o.status='COMPLETED'
+                                 AND o.created_at>=? AND o.created_at<?${ordCond}`, a, b)!.total;
     return {
       title: `ملخص المبيعات والتوصيل${suffix}`,
       columns: [
@@ -58,8 +70,20 @@ export function reportData(db: DB, kind: ReportKind, from: string, to: string, t
         { key: 'delivery_minor', label: 'إجمالي التوصيل (للسائق)', format: 'money' },
         { key: 'takeaway_minor', label: 'إجمالي التيك أواي', format: 'money' },
         { key: 'dine_in_minor', label: 'إجمالي الصالة', format: 'money' },
+        { key: 'cash_sales_minor', label: 'المبيعات النقدية', format: 'money' },
+        { key: 'cash_deposit_minor', label: 'إجمالي الإيداعات', format: 'money' },
+        { key: 'expenses_minor', label: 'إجمالي المصروفات', format: 'money' },
+        { key: 'drawer_expenses_minor', label: 'مصروفات الدرج', format: 'money' },
+        { key: 'cash_movement_net_minor', label: 'صافي حركة الدرج', format: 'money' },
       ],
-      rows: [totals],
+      rows: [{
+        ...totals,
+        cash_sales_minor: cashSales,
+        cash_deposit_minor: cashDeposits,
+        expenses_minor: expenseTotals.total,
+        drawer_expenses_minor: expenseTotals.drawer_total,
+        cash_movement_net_minor: cashSales + cashDeposits - expenseTotals.drawer_total,
+      }],
     };
   }
   if (kind === 'prints') return {
