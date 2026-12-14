@@ -522,6 +522,24 @@ describe('البيع (T-POS / T-STK)', () => {
       items: [{ productId: coffee, quantity: 2 }],
     })).discountMinor).toBe(2000);
   });
+  it('يجمع خصومات العروض المؤهلة للمنتجات المختلفة بدلاً من اختيار أكبر خصم فقط', async () => {
+    await call('auth.logout'); await login('mgr');
+    await ok('promotions.save', {
+      name: 'خصم القهوة', code: null, type: 'THRESHOLD_AMOUNT', productIds: [coffee],
+      minQuantity: null, minAmountMinor: 5000, bundlePriceMinor: null, discountType: 'PERCENT',
+      discountValue: 10, rewardProductId: null, rewardQuantity: null, isActive: true,
+    });
+    await ok('promotions.save', {
+      name: 'خصم الكيك', code: null, type: 'THRESHOLD_AMOUNT', productIds: [cake],
+      minQuantity: null, minAmountMinor: 7000, bundlePriceMinor: null, discountType: 'FIXED',
+      discountValue: 1000, rewardProductId: null, rewardQuantity: null, isActive: true,
+    });
+    await call('auth.logout'); await login('cash');
+    const offer = await ok('promotions.evaluate', {
+      items: [{ productId: coffee, quantity: 1 }, { productId: cake, quantity: 1 }],
+    });
+    expect(offer.discountMinor).toBe(1500);
+  });
   it('يتحقق من كود البرومو ويضيف المنتج المجاني للطلب ويخصم مخزونه', async () => {
     await call('auth.logout'); await login('mgr');
     await ok('promotions.save', {

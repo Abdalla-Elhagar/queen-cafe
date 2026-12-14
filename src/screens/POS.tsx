@@ -299,6 +299,17 @@ export default function POS() {
     }
   };
 
+  const deleteTakeawayDraft = async (id: number) => {
+    if (!window.confirm('هل تريد إزالة هذا الطلب المعلق؟')) return;
+    try {
+      await call('orders.deleteTakeawayDraft', { id });
+      await takeawayDrafts.reload();
+      toast('تمت إزالة الطلب المعلق', 'ok');
+    } catch (e) {
+      toast(errMsg(e), 'bad');
+    }
+  };
+
   // الرجوع لشاشة الطاولات مع التأكد من حفظ التغييرات وتحديث القائمة
   const backToTables = async () => {
     if (user.isTakeawayOnly) {
@@ -1006,18 +1017,24 @@ export default function POS() {
       {draftsOpen && (
         <Modal title="الطلبات المعلقة" onClose={() => setDraftsOpen(false)}>
           {takeawayDrafts.data?.length ? <div style={{ display: 'grid', gap: 8 }}>
-            {takeawayDrafts.data.map((draft) => <button key={draft.id} className="btn"
-              style={{ display: 'flex', justifyContent: 'space-between', textAlign: 'start', padding: 12 }}
-              onClick={() => void openTakeawayDraft(draft.id)}>
-              <span>
-                <b>{draft.takeawayType === 'DELIVERY' ? `ديليفاري — ${draft.customerName || 'عميل'}` : 'استلام من الكافيه'}</b>
-                {draft.deliveryAddress && <span className="muted small" style={{ display: 'block' }}>{draft.deliveryAddress}</span>}
-                <span className="muted small" style={{ display: 'block' }}>{draft.itemCount} قطعة · {draft.cashier}</span>
-              </span>
+            {takeawayDrafts.data.map((draft) => <div key={draft.id} className="btn"
+              style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', textAlign: 'start', padding: 12 }}>
+              <button className="btn" style={{ flex: 1, border: 0, background: 'transparent', padding: 0, textAlign: 'start' }}
+                onClick={() => void openTakeawayDraft(draft.id)}>
+                <span>
+                  <b>{draft.takeawayType === 'DELIVERY' ? `ديليفاري — ${draft.customerName || 'عميل'}` : 'استلام من الكافيه'}</b>
+                  {draft.deliveryAddress && <span className="muted small" style={{ display: 'block' }}>{draft.deliveryAddress}</span>}
+                  <span className="muted small" style={{ display: 'block' }}>{draft.itemCount} قطعة · {draft.cashier}</span>
+                </span>
+              </button>
               <span className={`badge ${draft.status === 'OUT_FOR_DELIVERY' ? 'warn' : 'ok'}`}>
                 {draft.status === 'OUT_FOR_DELIVERY' ? 'خرج للتوصيل' : 'معلق'}
               </span>
-            </button>)}
+              <button className="btn danger sm" title="إزالة الطلب المعلق" onClick={() => void deleteTakeawayDraft(draft.id)}>
+                <Trash2 size={15} />
+                إزالة
+              </button>
+            </div>)}
           </div> : <p className="muted">لا توجد طلبات معلقة.</p>}
         </Modal>
       )}

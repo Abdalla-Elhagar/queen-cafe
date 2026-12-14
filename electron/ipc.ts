@@ -198,6 +198,8 @@ export function createDispatcher(getDb: () => DB, session: Session, native: Nati
     'orders.takeawayDrafts': { perm: 'pos.sell', run: (c) => orders.listTakeawayDrafts(c) },
     'orders.getTakeawayDraft': { perm: 'pos.sell', schema: z.object({ id: zId }),
       run: (c, i) => orders.getTakeawayDraft(c, i) },
+    'orders.deleteTakeawayDraft': { perm: 'pos.sell', schema: z.object({ id: zId }),
+      run: (c, i) => orders.deleteTakeawayDraft(c, i) },
     'orders.saveTakeawayDraft': { perm: 'pos.sell', schema: z.object({
       id: zId.optional(), status: z.enum(['HELD', 'OUT_FOR_DELIVERY']),
       items: z.array(z.object({ productId: zId, quantity: qty })).min(1).max(200),

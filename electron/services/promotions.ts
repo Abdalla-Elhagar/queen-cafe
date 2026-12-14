@@ -34,6 +34,7 @@ export interface PromotionEvaluation {
   discountType: 'FIXED' | 'PERCENT';
   discountValue: number;
   reward: { productId: number; productName: string; unitPriceMinor: number; quantity: number } | null;
+  rewards: { productId: number; productName: string; unitPriceMinor: number; quantity: number }[];
 }
 
 export function listPromotions({ db }: Ctx) {
@@ -107,15 +108,29 @@ function validatePromotion(db: DB, input: PromotionInput) {
     throw new AppError('PRODUCT_UNAVAILABLE', 'المنتج المجاني غير متاح');
 }
 
-function promoMatches(p: any, quantities: Map<number, number>, quantityTotal: number, subtotalMinor: number) {
+function promoMatches(
+  p: any,
+  quantities: Map<number, number>,
+  quantityTotal: number,
+  subtotalMinor: number,
+  products: Map<number, any>,
+) {
   const productIds = JSON.parse(p.product_ids_json) as number[];
   const groupedCount = productIds.length
     ? Math.min(...productIds.map((id) => Math.floor(quantities.get(id) ?? 0)))
     : 0;
   if (p.promotion_type === 'BUNDLE') return groupedCount > 0;
   if (p.promotion_type === 'FREE_ITEM') return groupedCount > 0;
-  if (p.promotion_type === 'THRESHOLD_QTY') return quantityTotal >= p.min_quantity;
-  return subtotalMinor >= p.min_amount_minor;
+  if (p.promotion_type === 'THRESHOLD_QTY') {
+    const selectedQuantity = productIds.length
+      ? productIds.reduce((sum, id) => sum + (quantities.get(id) ?? 0), 0)
+      : quantityTotal;
+    return selectedQuantity >= p.min_quantity;
+  }
+  const selectedSubtotal = productIds.length
+    ? productIds.reduce((sum, id) => sum + Math.round((products.get(id)?.price_minor ?? 0) * (quantities.get(id) ?? 0)), 0)
+    : subtotalMinor;
+  return selectedSubtotal >= p.min_amount_minor;
 }
 
 export function evaluatePromotion(db: DB, items: { productId: number; quantity: number }[], code?: string | null): PromotionEvaluation | null {
@@ -143,7 +158,7 @@ export function evaluatePromotion(db: DB, items: { productId: number; quantity: 
 
   const weekday = new Date().getDay();
   const eligible = offers.filter((p) => (p.weekday == null || p.weekday === weekday) &&
-    promoMatches(p, quantities, quantityTotal, subtotalMinor)).map((p): PromotionEvaluation | null => {
+    promoMatches(p, quantities, quantityTotal, subtotalMinor, products)).map((p): PromotionEvaluation | null => {
     const ids = JSON.parse(p.product_ids_json) as number[];
     const groups = ids.length ? Math.min(...ids.map((id) => Math.floor(quantities.get(id) ?? 0))) : 0;
     let reward: PromotionEvaluation['reward'] = null;
@@ -161,22 +176,50 @@ export function evaluatePromotion(db: DB, items: { productId: number; quantity: 
       discountMinor = giftValue;
       reward = { productId: gift.id, productName: gift.name, unitPriceMinor: gift.price_minor, quantity };
     } else {
+      const selectedSubtotal = ids.length
+        ? ids.reduce((sum, id) => sum + Math.round((products.get(id)?.price_minor ?? 0) * (quantities.get(id) ?? 0)), 0)
+        : subtotalMinor;
       discountMinor = p.discount_type === 'PERCENT'
-        ? percentOf(subtotalMinor, p.discount_value)
-        : Math.min(subtotalMinor, p.discount_value);
+        ? percentOf(selectedSubtotal, p.discount_value)
+        : Math.min(selectedSubtotal, p.discount_value);
     }
     if (discountMinor <= 0) return null;
     return {
       promotionId: p.id, promotionName: p.name, promoCode: p.code, promotionType: p.promotion_type,
       subtotalMinor: adjustedSubtotal, discountMinor, discountType: 'FIXED' as const,
-      discountValue: discountMinor, reward,
+      discountValue: discountMinor, reward, rewards: reward ? [reward] : [],
     };
   }).filter((p): p is PromotionEvaluation => p !== null);
   if (!eligible.length) {
     if (code?.trim()) throw new AppError('PROMO_NOT_ELIGIBLE', 'الطلب لا يحقق شروط هذا العرض');
     return null;
   }
-  return eligible.sort((a, b) => b.discountMinor - a.discountMinor || a.promotionId - b.promotionId)[0];
+  eligible.sort((a, b) => a.promotionId - b.promotionId);
+  const combinedSubtotal = Math.max(subtotalMinor, ...eligible.map((p) => p.subtotalMinor));
+  const combinedDiscount = Math.min(
+    combinedSubtotal,
+    eligible.reduce((sum, p) => sum + p.discountMinor, 0),
+  );
+  const rewards = eligible.flatMap((p) => p.rewards);
+  const mergedRewards = new Map<number, typeof rewards[number]>();
+  for (const reward of rewards) {
+    const existing = mergedRewards.get(reward.productId);
+    if (existing) existing.quantity = round3(existing.quantity + reward.quantity);
+    else mergedRewards.set(reward.productId, { ...reward });
+  }
+  const combinedRewards = [...mergedRewards.values()];
+  const first = eligible[0];
+  return {
+    ...first,
+    promotionId: eligible.length === 1 ? first.promotionId : 0,
+    promotionName: eligible.length === 1 ? first.promotionName : eligible.map((p) => p.promotionName).join(' + '),
+    promoCode: eligible.length === 1 ? first.promoCode : null,
+    subtotalMinor: combinedSubtotal,
+    discountMinor: combinedDiscount,
+    discountValue: combinedDiscount,
+    reward: combinedRewards[0] ?? null,
+    rewards: combinedRewards,
+  };
 }
 
 export function evaluateForOrder({ db }: Ctx, input: { items: { productId: number; quantity: number }[]; code?: string | null }) {

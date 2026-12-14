@@ -102,10 +102,10 @@ export function completeOrder(ctx: Ctx, input: CompleteInput, hooks?: { afterPay
     });
 
     const promotion = evaluatePromotion(db, input.items, input.promoCode);
-    if (promotion?.reward) {
-      const gift = get(db, 'SELECT * FROM products WHERE id=? AND is_active=1', promotion.reward.productId);
+    for (const reward of promotion?.rewards ?? (promotion?.reward ? [promotion.reward] : [])) {
+      const gift = get(db, 'SELECT * FROM products WHERE id=? AND is_active=1', reward.productId);
       if (!gift) throw new AppError('PRODUCT_UNAVAILABLE', 'المنتج المجاني غير متاح للبيع');
-      lines = [...lines, { p: gift, qty: promotion.reward.quantity, isReward: true }];
+      lines = [...lines, { p: gift, qty: reward.quantity, isReward: true }];
     }
 
     // المخزون: تجميع الكميات لكل منتج
@@ -242,6 +242,16 @@ export function getTakeawayDraft({ db, user }: Ctx, input: { id: number }) {
   };
 }
 
+export function deleteTakeawayDraft({ db, user }: Ctx, input: { id: number }) {
+  const draft = get<{ user_id: number }>(db, 'SELECT user_id FROM takeaway_drafts WHERE id=?', input.id);
+  if (!draft) throw new AppError('NOT_FOUND', 'الطلب المعلق غير موجود');
+  if (!can(user, 'orders.read.all') && draft.user_id !== user.id)
+    throw new AppError('FORBIDDEN', 'غير مسموح');
+  run(db, 'DELETE FROM takeaway_drafts WHERE id=?', input.id);
+  audit(db, user.id, 'TAKEAWAY_DRAFT_DELETED', 'takeaway_draft', input.id, {});
+  return { ok: true };
+}
+
 export function saveTakeawayDraft(ctx: Ctx, input: TakeawayDraftInput) {
   const { db, user } = ctx;
   if (input.takeawayType === 'DELIVERY' && !user.isTakeawayOnly)
@@ -315,10 +325,10 @@ export function previewOrder(ctx: Ctx, input: Omit<CompleteInput, 'payment'> & {
   });
 
   const promotion = evaluatePromotion(db, input.items, input.promoCode);
-  if (promotion?.reward) {
-    const gift = get(db, 'SELECT * FROM products WHERE id=? AND is_active=1', promotion.reward.productId);
+  for (const reward of promotion?.rewards ?? (promotion?.reward ? [promotion.reward] : [])) {
+    const gift = get(db, 'SELECT * FROM products WHERE id=? AND is_active=1', reward.productId);
     if (!gift) throw new AppError('PRODUCT_UNAVAILABLE', 'المنتج المجاني غير متاح للبيع');
-    lines = [...lines, { p: gift, qty: promotion.reward.quantity, isReward: true }];
+    lines = [...lines, { p: gift, qty: reward.quantity, isReward: true }];
   }
 
   const calcLines = lines.map((l) => ({ unitPriceMinor: l.p.price_minor, quantity: l.qty }));
@@ -476,7 +486,8 @@ export async function printKitchenOrder(
 
   for (const it of input.items) addAgg(it.productId, round3(it.quantity), false);
   const promotion = evaluatePromotion(db, input.items, input.promoCode);
-  if (promotion?.reward) addAgg(promotion.reward.productId, round3(promotion.reward.quantity), true);
+  for (const reward of promotion?.rewards ?? (promotion?.reward ? [promotion.reward] : []))
+    addAgg(reward.productId, round3(reward.quantity), true);
 
   const trackState = Boolean((input.serviceType === 'DINE_IN' && input.tableId) || input.printSessionId);
   const printedMap = trackState ? readKitchenPrintedMap(db, input) : {};

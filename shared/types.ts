@@ -82,6 +82,7 @@ export interface PromotionEvaluation {
   discountType: 'FIXED' | 'PERCENT';
   discountValue: number;
   reward: { productId: number; productName: string; unitPriceMinor: number; quantity: number } | null;
+  rewards?: { productId: number; productName: string; unitPriceMinor: number; quantity: number }[];
 }
 
 export interface Floor {
